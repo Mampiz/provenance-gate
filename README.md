@@ -164,6 +164,17 @@ SLSA Build L3 rather than L2. The OIDC token GitHub issues carries
 builder, not the repository being built. A service cannot change how its own
 artifact is produced without changing this repository.
 
+## Installing a release
+
+The webhook needs cert-manager in the cluster for its serving certificate.
+
+```bash
+kubectl apply -f https://github.com/Mampiz/provenance-gate/releases/download/v0.1.0/install.yaml
+```
+
+Nothing is enforced until a namespace has a `BuildIdentity` and opts in: see
+[Guarding a namespace of your own](docs/getting-started.md#guarding-a-namespace-of-your-own).
+
 ## Running it
 
 ```bash
@@ -190,7 +201,7 @@ Anyone can check the published image without cloning anything:
 cosign verify \
   --certificate-identity https://github.com/Mampiz/provenance-gate/.github/workflows/build-sign.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/mampiz/provenance-gate:<tag>
+  ghcr.io/mampiz/provenance-gate:v0.1.0
 ```
 
 ## What it costs
