@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref_type == 'branch'
     # Permissions cannot be widened by a called workflow, only narrowed, so the
     # caller has to grant everything the builder needs.
     permissions:
@@ -27,4 +28,45 @@ jobs:
     uses: ./.github/workflows/build-sign.yml
     with:
       image: ghcr.io/${{ github.repository }}
-      extra-tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+  # A release does not build again. It names the digest main already built and
+  # signed, so the signing identity stays build-sign.yml@refs/heads/main, which
+  # is what BuildIdentity objects and the documentation expect.
+  promote:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the image main built for this commit
+        run: |
+          set -euo pipefail
+          image="$(echo "ghcr.io/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 \
+            tag "${image}:sha-${GITHUB_SHA::12}" "${GITHUB_REF_NAME}"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          kubectl kustomize config/default > install.yaml
+          grep -q "image: ghcr.io/mampiz/provenance-gate:${GITHUB_REF_NAME}$" install.yaml \
+            || { echo "::error::config/manager does not pin ${GITHUB_REF_NAME}"; exit 1; }
+          awk -v v="${GITHUB_REF_NAME#v}" \
+            '/^## \[/ { on = index($0, "[" v "]") > 0; next } /^\[/ { on = 0 } on' \
+            CHANGELOG.md > notes.md
+          gh release create "${GITHUB_REF_NAME}" install.yaml --verify-tag --notes-file notes.md
