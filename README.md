@@ -184,7 +184,7 @@ artifact is produced without changing this repository.
 The webhook needs cert-manager in the cluster for its serving certificate.
 
 ```bash
-kubectl apply -f https://github.com/Mampiz/provenance-gate/releases/download/v0.1.0/install.yaml
+kubectl apply -f https://github.com/Mampiz/provenance-gate/releases/download/v0.1.1/install.yaml
 ```
 
 Nothing is enforced until a namespace has a `BuildIdentity` and opts in: see
@@ -216,7 +216,7 @@ Anyone can check the published image without cloning anything:
 cosign verify \
   --certificate-identity https://github.com/Mampiz/provenance-gate/.github/workflows/build-sign.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/mampiz/provenance-gate:v0.1.0
+  ghcr.io/mampiz/provenance-gate:v0.1.1
 ```
 
 ## Where the time goes
