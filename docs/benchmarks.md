@@ -85,21 +85,21 @@ registry on the public internet and nothing here controls that link. The
 p50 is stable at roughly half a second; the p95 has been measured anywhere
 from 1 s to over 5 s.
 
-Above 4 s it exceeds the admission timeout, and with
-`failurePolicy: Ignore` a request that times out is admitted unverified.
-That is not a hypothetical: it is the cold path, the first admission for an
-image nobody has deployed yet, which is exactly the admission worth
-checking.
+Above 4 s the webhook gives up and **refuses** the image: a check that never
+finished has shown nothing. The refusal is reused for 30 s, and the next
+attempt after that checks again. So a slow registry delays the first
+deployment of an image nobody has deployed yet. It does not let it in.
 
-Two things follow, and neither is a tuning knob. The cache is not an
-optimisation, it is what keeps the common case three orders of magnitude
-under the timeout. And
-[ADR 0009](decisions/0009-failure-policy-starts-at-ignore.md) does not flip
-to `Fail` on the strength of these numbers: a tail that can cross the
-timeout would turn a slow registry into a cluster that cannot deploy.
-Warming the cache when a BuildIdentity is created, so the cold path is paid
-by a controller rather than by an admission, is the change that would earn
-the flip.
+That is not what `failurePolicy: Ignore` is about. It decides only when the
+webhook gives no answer at all, because it is down, unreachable or slower than
+the 5 s of the API server, and then the image is admitted unverified.
+[ADR 0009](decisions/0009-failure-policy-starts-at-ignore.md) says what has to
+be true before that changes.
+
+The cache is therefore not an optimisation. It is what keeps the common case
+three orders of magnitude under the timeout. Warming it when a BuildIdentity
+is created, so that a controller pays for the first check, is the change that
+would remove the delay.
 
 The shipped `--admission-timeout` is 4 s, under the webhook
 configuration's `timeoutSeconds: 5`, so the process gives up first and

@@ -60,7 +60,7 @@ webhooks:
     # webhook is unavailable, nothing can be created in any namespace it
     # matches. That is the correct posture for a security control and the wrong
     # one for a control that has not yet been shown to be reliable. See
-    # docs/decisions/0008 for the trade-off and when it flips.
+    # docs/decisions/0009 for the trade-off and when it flips.
     failurePolicy: Ignore
 
     # Five seconds is the ceiling; the process gives up at four so the API

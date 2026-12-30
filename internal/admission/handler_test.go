@@ -439,3 +439,26 @@ func TestOneTrustRootGovernsBothTheCustomResourceAndItsPods(t *testing.T) {
 		}
 	})
 }
+
+// slowVerifier stands for a registry that does not answer in time.
+type slowVerifier struct{}
+
+func (slowVerifier) Verify(ctx context.Context, _ string, _ provenance.Identity) (provenance.Result, error) {
+	<-ctx.Done()
+	return provenance.Result{}, ctx.Err()
+}
+
+// failurePolicy only decides when the webhook gives no answer. Running out of
+// its own time is an answer, and it has to be a refusal.
+func TestACheckThatRunsOutOfTimeIsRefused(t *testing.T) {
+	h := handlerWith(t, slowVerifier{}, buildIdentity("my-service", podSubject("my-service")))
+	h.Timeout = 50 * time.Millisecond
+
+	resp := h.Handle(context.Background(), podRequest(t, "my-service", "ghcr.io/mampiz/my-service:v1"))
+	if resp.Allowed {
+		t.Fatal("an image whose check never finished was admitted")
+	}
+	if !strings.Contains(resp.Result.Message, context.DeadlineExceeded.Error()) {
+		t.Fatalf("refused for another reason: %s", resp.Result.Message)
+	}
+}
