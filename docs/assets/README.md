@@ -1,7 +1,8 @@
 # Recordings
 
 Real runs against the real cluster, at the speed the system actually answered.
-Nothing here is staged and nothing is re-timed.
+Nothing here is staged and nothing is re-timed. The last frame stays for ten
+seconds, because the result is what matters.
 
 | | |
 |---|---|
@@ -14,7 +15,7 @@ The `.cast` files are committed next to the GIFs. They are a few KB and they are
 what makes these assets maintainable: re-rendering does not need a cluster.
 
 ```bash
-./bin/agg --font-size 16 --theme asciinema --idle-time-limit 2 \
+./bin/agg --font-size 16 --theme asciinema --idle-time-limit 2 --last-frame-duration 10 \
   docs/assets/verify-f3.cast docs/assets/verify-f3.gif
 ```
 

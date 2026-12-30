@@ -39,7 +39,7 @@ make --no-print-directory -C "${ROOT}" "${TARGET}" 2>&1 \
 python3 "${ROOT}/hack/build-cast.py" "make ${TARGET}" "${ASSETS}/${NAME}.cast" \
   < "/tmp/${NAME}-timed.txt"
 
-agg --font-size 16 --theme asciinema --idle-time-limit 2 \
+agg --font-size 16 --theme asciinema --idle-time-limit 2 --last-frame-duration 10 \
   "${ASSETS}/${NAME}.cast" "${ASSETS}/${NAME}.gif" 2>/dev/null
 
 size="$(du -h "${ASSETS}/${NAME}.gif" | cut -f1)"
