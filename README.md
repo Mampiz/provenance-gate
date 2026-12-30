@@ -1,44 +1,59 @@
-# provenance-gate
+<h1 align="center">provenance-gate</h1>
 
-**Admission control that ties a Kubernetes workload to the build that produced
-it.**
+<p align="center">
+  Kubernetes admission control that ties a workload to the build that produced it.
+</p>
 
-Not "this image is signed". *This image was built by the workflow that belongs
-to this service*, checked against a trust root the workload itself cannot write.
+<p align="center">
+  <a href="https://github.com/Mampiz/provenance-gate/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/Mampiz/provenance-gate/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Mampiz/provenance-gate/actions/workflows/e2e.yml"><img alt="e2e" src="https://github.com/Mampiz/provenance-gate/actions/workflows/e2e.yml/badge.svg"></a>
+  <a href="https://github.com/Mampiz/provenance-gate/actions/workflows/e2e-provenance.yml"><img alt="e2e-provenance" src="https://github.com/Mampiz/provenance-gate/actions/workflows/e2e-provenance.yml/badge.svg"></a>
+  <a href="https://github.com/Mampiz/provenance-gate/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Mampiz/provenance-gate"></a>
+  <img alt="SLSA provenance" src="https://img.shields.io/badge/SLSA-Build%20L3-7b42bc">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+</p>
 
-[![ci](https://github.com/Mampiz/provenance-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/Mampiz/provenance-gate/actions/workflows/ci.yml)
-[![e2e](https://github.com/Mampiz/provenance-gate/actions/workflows/e2e.yml/badge.svg)](https://github.com/Mampiz/provenance-gate/actions/workflows/e2e.yml)
-[![e2e-provenance](https://github.com/Mampiz/provenance-gate/actions/workflows/e2e-provenance.yml/badge.svg)](https://github.com/Mampiz/provenance-gate/actions/workflows/e2e-provenance.yml)
-[![release](https://github.com/Mampiz/provenance-gate/actions/workflows/release.yml/badge.svg)](https://github.com/Mampiz/provenance-gate/actions/workflows/release.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img src="docs/assets/architecture-light.svg" width="100%" alt="A trusted builder signs the provenance of an image. On the cluster, provenance-gate compares it with the workflow that the platform wrote down for that service, and admits or refuses the workload">
+  </picture>
+</p>
 
----
+"This image is signed" is not enough: anybody can sign an image. The question here is whether it was built **by the workflow that belongs to this service**, and the expected answer is kept where the workload cannot write it.
 
-## What this demonstrates
+## Results
 
-![The three admissions](docs/assets/verify-f3.gif)
-
-Three admissions, run against images this repository really publishes, by
-[`make verify-f3`](infra/scripts/verify-f3.sh):
+Three admissions, run by [`make verify-f3`](infra/scripts/verify-f3.sh) against images that this repository really publishes:
 
 | Image | Signature | Outcome |
 |---|---|---|
-| built by this service's own workflow | genuine | **admitted** |
-| no attestation at all | none | **rejected** |
-| built by a different workflow, same trusted builder | **genuine** | **rejected** |
+| Built by this service's own workflow | Genuine | **Admitted** |
+| No attestation at all | None | **Refused** |
+| Built by a different workflow, same trusted builder | **Genuine** | **Refused** |
 
-The third row is the entire point. That image is not a forgery. It was built by
-the same reusable workflow, signed keyless with a real GitHub OIDC identity,
-recorded in the public transparency log, and it is refused:
+The third row is the point. That image is not a forgery: it was built by the same reusable workflow, signed with a real GitHub identity and recorded in the public transparency log. It is refused because it belongs to somebody else:
 
 ```
 image was built by workflow ".github/workflows/testdata.yml",
 but this workload requires ".github/workflows/release.yml"
 ```
 
-A control that only rejects unsigned images tells you nothing you did not
-already know. A control that rejects a genuinely signed image because the build
-does not belong to that workload is the one worth having.
+<p align="center">
+  <img src="docs/assets/verify-f3.gif" width="820" alt="The three admissions, one admitted and two refused, each with its reason">
+</p>
+
+What it costs, [measured](docs/benchmarks.md) and reproducible with `make benchmark`:
+
+| Admission | p50 | p95 |
+|---|--:|--:|
+| Image already checked | 0.6 ms | 1.0 ms |
+| Image never seen before | ~570 ms | 1 s to 5 s |
+
+A first check that takes more than 4 s is refused, and can be tried again 30 seconds later.
+
+> [!IMPORTANT]
+> **If the webhook is down, images are admitted unverified.** Its `failurePolicy` is still `Ignore`. That is a known debt, not a feature: [ADR 0009](docs/decisions/0009-failure-policy-starts-at-ignore.md) says what has to be true before it changes.
 
 ## Why a webhook, and not just Kyverno
 
@@ -204,24 +219,13 @@ cosign verify \
   ghcr.io/mampiz/provenance-gate:v0.1.0
 ```
 
-## What it costs
+## Where the time goes
 
-Measured, not estimated, and reproducible with `make benchmark`:
-
-| | p50 | p95 |
-|---|--:|--:|
-| admission, cache warm | 0.6 ms | 1.0 ms |
-| admission, cache cold | ~570 ms | 1 s to 5 s |
-
-Signature verification is about 3 ms of that. The rest is the registry. The
-first version of this took 5.5 s at p50 and would have timed out on every cold
-admission; splitting the stages showed three registry calls each negotiating
-their own bearer token, and sharing one client fixed it.
-
-The cold p95 still crosses the 4 s admission timeout on a slow link, which is
-why `failurePolicy` is still `Ignore` and why that is written down as a debt
-rather than presented as a choice. Full figures and the argument in
-[docs/benchmarks.md](docs/benchmarks.md).
+Verifying the signature takes about 3 ms. The rest of a first check is the
+registry. The first version took 5.5 s at p50 and would have timed out on every
+cold admission. Splitting the stages showed three registry calls, each
+negotiating its own token, and sharing one client fixed it. The full figures are
+in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Documentation
 
@@ -235,6 +239,7 @@ rather than presented as a choice. Full figures and the argument in
 | [IDP integration](integration/idp-backstage/README.md) | What the platform has to change, and why the order matters |
 | [Build log](PROGRESS.md) | The phase graph and what each verifier proves |
 | [Contributing](CONTRIBUTING.md) | Layout, verifiers, and the one change that gets rejected |
+| [Security](SECURITY.md) | What it depends on, and its known limits |
 | [Recordings](docs/assets/README.md) | The GIFs, their sources, and how to re-record them |
 
 ## License
